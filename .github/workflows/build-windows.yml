@@ -7,29 +7,54 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    # Use the VS 2022 hosted image. Do not use windows-latest, which can
+    # move to a newer Visual Studio/MSBuild generation.
+    runs-on: windows-2022
+
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up .NET 8
+      - name: Set up the pinned .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 8.0.408
 
-      - name: Publish self-contained Windows x64 app
+      - name: Verify selected .NET and MSBuild toolchain
         shell: pwsh
         run: |
-          dotnet restore HardwarePulse.csproj -r win-x64
+          dotnet --version
+          if ($LASTEXITCODE -ne 0) { throw ".NET SDK selection failed" }
+          dotnet --info
+          if ($LASTEXITCODE -ne 0) { throw ".NET SDK inspection failed" }
+          $sdk = dotnet --version
+          if ($sdk -ne "8.0.408") { throw "Expected .NET SDK 8.0.408, selected $sdk" }
+
+      - name: Clear stale build outputs and NuGet caches
+        shell: pwsh
+        run: |
+          if (Test-Path bin) { Remove-Item bin -Recurse -Force }
+          if (Test-Path obj) { Remove-Item obj -Recurse -Force }
+          dotnet nuget locals all --clear
+          if ($LASTEXITCODE -ne 0) { throw "NuGet cache cleanup failed" }
+
+      - name: Restore and publish self-contained Windows x64 app
+        shell: pwsh
+        run: |
+          dotnet restore HardwarePulse.csproj -r win-x64 --force
           if ($LASTEXITCODE -ne 0) { throw "Restore failed" }
 
           dotnet publish HardwarePulse.csproj -c Release -r win-x64 --self-contained true `
             -o publish `
             -p:WindowsAppSDKSelfContained=true `
             -p:WindowsPackageType=None `
-            -p:PublishSingleFile=false
+            -p:PublishSingleFile=false `
+            -p:RestoreIgnoreFailedSources=false
           if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
 
+          if (-not (Test-Path "publish\HardwarePulse.exe")) {
+            throw "Publish completed but HardwarePulse.exe was not found"
+          }
           Compress-Archive -Path publish\* -DestinationPath HardwarePulse-Windows-x64.zip -Force
 
       - name: Upload Windows build

@@ -32,13 +32,7 @@ The script publishes an x64 self-contained, unpackaged build to `publish\`. It i
 - The project targets Windows x64. A Windows build machine is required to produce and validate the `.exe`.
 - NVML is loaded dynamically from `nvml.dll`; NVIDIA driver installations differ in where they expose this library. If it cannot be loaded, the app uses LibreHardwareMonitor's available GPU sensors.
 
-## Automated Windows build (no local development setup)
 
-This project includes a GitHub Actions workflow at `.github/workflows/build-windows.yml`.
+## Build toolchain pin
 
-1. Create a new GitHub repository and upload the contents of this project.
-2. Open the repository's **Actions** tab.
-3. Select **Build Hardware Pulse for Windows** and choose **Run workflow** (or push to `main` / `master`).
-4. When the run completes, open the run and download the `HardwarePulse-Windows-x64` artifact.
-
-The downloaded ZIP contains the published application. Extract it and run `HardwarePulse.exe`. This workflow builds the app on a Windows runner; it does not mean the binary has already been built or tested.
+This project pins the .NET SDK to 8.0.408 in `global.json`. The GitHub Actions workflow uses `windows-2022`, verifies the selected SDK, clears stale build outputs/NuGet caches, restores and publishes for `win-x64`, and checks that `HardwarePulse.exe` exists before uploading the artifact.
