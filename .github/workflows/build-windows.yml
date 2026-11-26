@@ -1,0 +1,41 @@
+name: Build Hardware Pulse for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish self-contained Windows x64 app
+        shell: pwsh
+        run: |
+          dotnet restore HardwarePulse.csproj -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw "Restore failed" }
+
+          dotnet publish HardwarePulse.csproj -c Release -r win-x64 --self-contained true `
+            -o publish `
+            -p:WindowsAppSDKSelfContained=true `
+            -p:WindowsPackageType=None `
+            -p:PublishSingleFile=false
+          if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
+
+          Compress-Archive -Path publish\* -DestinationPath HardwarePulse-Windows-x64.zip -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: HardwarePulse-Windows-x64
+          path: HardwarePulse-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
