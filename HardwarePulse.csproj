@@ -20,6 +20,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
-    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.4" />
+    <!-- 0.9.4 used the WinRing0 driver, which Windows Defender now blocks, so CPU sensors came back empty. -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <PackageReference Include="System.Management" Version="10.0.2" />
   </ItemGroup>
 </Project>
