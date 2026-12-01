@@ -36,3 +36,8 @@ The script publishes an x64 self-contained, unpackaged build to `publish\`. It i
 ## Build toolchain pin
 
 This project pins the .NET SDK to 8.0.408 in `global.json`. The GitHub Actions workflow uses `windows-2022`, verifies the selected SDK, clears stale build outputs/NuGet caches, restores and publishes for `win-x64`, and checks that `HardwarePulse.exe` exists before uploading the artifact.
+
+
+## Windows App SDK PRI tooling workaround
+
+The project explicitly enables `EnableMsixTooling=true`. This directs PRI generation through the Windows App SDK NuGet-provided tooling rather than attempting to load `Microsoft.Build.Packaging.Pri.Tasks.dll` from the .NET SDK directory. This addresses the `ExpandPriContent` MSB4062 failure seen in the GitHub Actions build.
