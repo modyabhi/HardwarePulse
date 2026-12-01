@@ -28,7 +28,7 @@ jobs:
           dotnet --info
           if ($LASTEXITCODE -ne 0) { throw ".NET SDK inspection failed" }
           $sdk = dotnet --version
-          if ($sdk -ne "8.0.408") { throw "Expected .NET SDK 8.0.408, selected $sdk" }
+          if ($sdk -notmatch '^8\.0\.\d+$') {throw "Expected a .NET 8 SDK, selected $sdk"}
 
       - name: Clear stale build outputs and NuGet caches
         shell: pwsh
