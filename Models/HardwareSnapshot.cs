@@ -10,6 +10,9 @@ public sealed class HardwareSnapshot
     public double? CpuClockMhz { get; init; }
     public double? CpuFanRpm { get; init; }
 
+    /// <summary>True when CpuTemperature came from the coarse Windows ACPI thermal zone, not a CPU sensor.</summary>
+    public bool CpuTempApprox { get; init; }
+
     public double? GpuUsage { get; init; }
     public double? GpuTemperature { get; init; }
     public double? GpuClockMhz { get; init; }
@@ -26,4 +29,7 @@ public sealed class HardwareSnapshot
 
     /// <summary>Short status or problem description shown at the bottom of the window.</summary>
     public string? SensorNote { get; init; }
+
+    /// <summary>What the sensor library can see: driver state, hardware found, every fan sensor.</summary>
+    public string? Diagnostics { get; init; }
 }

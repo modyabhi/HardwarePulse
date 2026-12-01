@@ -10,6 +10,7 @@ namespace HardwarePulse.Controls;
 internal sealed class StatRow
 {
     private const double BarWidth = 152;
+    private readonly TextBlock _label;
     private readonly Rectangle _fill;
     private readonly Run _value;
     private readonly Run _unit;
@@ -21,7 +22,7 @@ internal sealed class StatRow
         _max = max;
         _defaultUnit = unit;
 
-        Gfx.Text(host, label, 11.5, Gfx.White, x, y);
+        _label = Gfx.Text(host, label, 11.5, Gfx.White, x, y);
         Gfx.Rect(host, x, y + 19, BarWidth, 5, Gfx.Solid("#1B1D28"), 2.5);
         _fill = Gfx.Rect(host, x, y + 19, 0, 5,
             Gfx.Linear(new Point(0, 0), new Point(1, 0), (0.0, "#FFC247"), (1.0, "#FF4D1A")), 2.5);
@@ -35,6 +36,8 @@ internal sealed class StatRow
         Canvas.SetTop(tb, y + 4);
         host.Children.Add(tb);
     }
+
+    public void SetLabel(string label) => _label.Text = label;
 
     public void Set(double? value, string? unit = null, double? max = null)
     {

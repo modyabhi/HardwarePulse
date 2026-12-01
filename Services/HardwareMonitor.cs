@@ -48,6 +48,7 @@ internal sealed class HardwareMonitor : IDisposable
     private long _lastRx, _lastTx, _lastNetStamp;
 
     private int _thermalZoneFailures;
+    private readonly string _pawnIo;
 
     public HardwareMonitor()
     {
@@ -69,6 +70,13 @@ internal sealed class HardwareMonitor : IDisposable
 
         _nvml = new NvmlService();
 
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO");
+            _pawnIo = key is null ? "service not found" : "service found";
+        }
+        catch { _pawnIo = "unknown"; }
+
         if (GetSystemTimes(out var idle, out var kernel, out var user))
         {
             _lastIdle = idle.Value; _lastKernel = kernel.Value; _lastUser = user.Value;
@@ -82,6 +90,8 @@ internal sealed class HardwareMonitor : IDisposable
         double? cpuTemp = null, cpuClock = null, cpuFan = null;
         double? gpuTemp = null, gpuLoad = null, gpuFan = null;
         double? bestFanScore = null, pumpRpm = null;
+        var hardwareLines = new List<string>();
+        var fanList = new List<string>();
         string? gpuName = null;
         var gpuRank = 0; // prefer a discrete GPU over an integrated one
 
@@ -97,6 +107,11 @@ internal sealed class HardwareMonitor : IDisposable
                 catch { continue; }
 
                 var sensors = EnumerateSensors(hw).ToList();
+
+                int Count(SensorType t) => sensors.Count(s => s.SensorType == t && s.Value.HasValue);
+                hardwareLines.Add($"{hw.HardwareType} '{hw.Name}' temps:{Count(SensorType.Temperature)} clocks:{Count(SensorType.Clock)} fans:{Count(SensorType.Fan)}");
+                fanList.AddRange(sensors.Where(s => s.SensorType == SensorType.Fan)
+                    .Select(s => $"{s.Name}={(s.Value.HasValue ? s.Value.Value.ToString("0") : "n/a")}"));
 
                 if (hw.HardwareType == HardwareType.Cpu)
                 {
@@ -150,7 +165,12 @@ internal sealed class HardwareMonitor : IDisposable
         // performance counters Task Manager uses for the clock speed.
         // If the sensor library returned neither temperature nor clock, its driver is not working.
         var driverProblem = cpuTemp is null && cpuClock is null;
-        cpuTemp ??= ReadThermalZone();
+        var tempApprox = false;
+        if (cpuTemp is null)
+        {
+            cpuTemp = ReadThermalZone();
+            tempApprox = cpuTemp is not null;
+        }
         cpuClock ??= ReadCpuClockFallback();
         if (cpuFan is null && pumpRpm is not null) cpuFan = pumpRpm; // only a pump reported: better than nothing
         var note = driverProblem || cpuTemp is null ? CpuTempHelp() : null;
@@ -169,6 +189,7 @@ internal sealed class HardwareMonitor : IDisposable
             CpuTemperature = cpuTemp,
             CpuClockMhz = cpuClock,
             CpuFanRpm = cpuFan,
+            CpuTempApprox = tempApprox,
             GpuUsage = nv.Usage ?? gpuLoad,
             GpuTemperature = nv.Temperature ?? gpuTemp,
             GpuClockMhz = nv.ClockMhz,
@@ -180,8 +201,17 @@ internal sealed class HardwareMonitor : IDisposable
             DiskTotalGb = diskTotal,
             DownloadKBps = down,
             UploadKBps = up,
-            SensorNote = note
+            SensorNote = note,
+            Diagnostics = BuildDiagnostics(hardwareLines, fanList)
         };
+    }
+
+    private string BuildDiagnostics(List<string> hardware, List<string> fans)
+    {
+        var head = $"admin: {(_elevated ? "yes" : "no")}  |  sensor library: {(_computerOpen ? "opened" : "failed")}  |  PawnIO: {_pawnIo}";
+        var hw = hardware.Count > 0 ? string.Join("  |  ", hardware) : "no hardware reported";
+        var fanText = fans.Count > 0 ? string.Join(", ", fans) : "none found";
+        return $"{head}\n{hw}\nFans: {fanText}";
     }
 
     private string CpuTempHelp()

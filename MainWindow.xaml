@@ -5,9 +5,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Hardware Pulse">
     <Grid Background="#000000">
-        <!-- The whole dashboard is drawn on a fixed 890 x 715 stage (see MainWindow.xaml.cs) and scaled to fit. -->
+        <!-- The whole dashboard is drawn on a fixed 890 x 745 stage (see MainWindow.xaml.cs) and scaled to fit. -->
         <Viewbox Stretch="Uniform">
-            <Canvas x:Name="Stage" Width="890" Height="715" />
+            <Canvas x:Name="Stage" Width="890" Height="745" />
         </Viewbox>
     </Grid>
 </Window>

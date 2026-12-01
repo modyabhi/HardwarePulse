@@ -22,7 +22,7 @@ public sealed partial class MainWindow : Window
 
     private ArcMeter _cpuMeter = null!, _gpuMeter = null!, _memMeter = null!, _diskMeter = null!;
     private Run _cpuNumber = null!, _gpuNumber = null!, _memNumber = null!, _diskNumber = null!;
-    private TextBlock _memDetail = null!, _diskDetail = null!, _note = null!;
+    private TextBlock _memDetail = null!, _diskDetail = null!, _note = null!, _diag = null!;
     private StatRow _cpuTemp = null!, _cpuClock = null!, _cpuFan = null!, _gpuTemp = null!, _gpuClock = null!, _gpuFan = null!;
     private Sparkline _downGraph = null!, _upGraph = null!;
     private Run _downValue = null!, _downUnit = null!, _upValue = null!, _upUnit = null!;
@@ -31,7 +31,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Title = "Hardware Pulse";
-        try { AppWindow.Resize(new Windows.Graphics.SizeInt32(920, 800)); } catch { }
+        try { AppWindow.Resize(new Windows.Graphics.SizeInt32(920, 835)); } catch { }
 
         BuildStage();
 
@@ -103,14 +103,23 @@ public sealed partial class MainWindow : Window
         _diskNumber.Text = Num(diskPct);
         _diskDetail.Text = s.DiskUsedGb.HasValue && s.DiskTotalGb.HasValue ? $"{s.DiskUsedGb:0}G/{s.DiskTotalGb:0}G" : "--";
 
+        _cpuTemp.SetLabel(s.CpuTempApprox ? "CPU Temp (Windows ACPI zone, approx.)" : "CPU Temperature");
         _cpuTemp.Set(s.CpuTemperature);
         _cpuClock.Set(s.CpuClockMhz);
         _cpuFan.Set(s.CpuFanRpm);
 
         _gpuTemp.Set(s.GpuTemperature);
         _gpuClock.Set(s.GpuClockMhz);
-        if (s.GpuFanRpm.HasValue) _gpuFan.Set(s.GpuFanRpm);
-        else _gpuFan.Set(s.GpuFanPercent, "%", 100); // NVML only reports a percentage
+        if (s.GpuFanRpm.HasValue)
+        {
+            _gpuFan.SetLabel("Fan");
+            _gpuFan.Set(s.GpuFanRpm);
+        }
+        else
+        {
+            _gpuFan.SetLabel("Fan (speed %)"); // NVML only reports a percentage
+            _gpuFan.Set(s.GpuFanPercent, "%", 100);
+        }
 
         var (dv, du) = Speed(s.DownloadKBps ?? 0);
         var (uv, uu) = Speed(s.UploadKBps ?? 0);
@@ -120,6 +129,7 @@ public sealed partial class MainWindow : Window
         _upGraph.Add(s.UploadKBps ?? 0);
 
         _note.Text = s.SensorNote ?? $"{s.CpuName}  |  {s.GpuName}";
+        _diag.Text = s.Diagnostics ?? "";
     }
 
     private static string Num(double? v) => v.HasValue && !double.IsNaN(v.Value) ? v.Value.ToString("0") : "--";
@@ -151,7 +161,7 @@ public sealed partial class MainWindow : Window
         Gfx.Panel(c, RightX - 141, 75, 282, 300, 141, panelFill, panelEdge);
 
         // Centre: disk pill underneath, memory shield on top.
-        Gfx.Panel(c, MidX - 110, 270, 220, 225, 110, panelFill, panelEdge);
+        Gfx.Panel(c, MidX - 110, 262, 220, 240, 110, panelFill, panelEdge);
         BuildShield(c);
 
         // Big CPU and GPU dials.
@@ -194,7 +204,9 @@ public sealed partial class MainWindow : Window
         (_upValue, _upUnit) = SpeedLabel(c, 456, "↑", "#FFB347", "Upload Speed:");
 
         // Sensor status / help line.
-        _note = Gfx.CenteredText(c, "Detecting hardware…", 11, "#8A8F9E", 445, 692, false, 860);
+        _note = Gfx.CenteredText(c, "Detecting hardware…", 11, "#8A8F9E", 445, 690, false, 860);
+        _diag = Gfx.CenteredText(c, "", 9, "#5E6372", 445, 706, false, 860);
+        _diag.TextWrapping = TextWrapping.Wrap;
     }
 
     private static (Run Value, Run Unit) SpeedLabel(Canvas host, double x, string arrow, string arrowColor, string caption)
@@ -238,8 +250,17 @@ public sealed partial class MainWindow : Window
             Bez(f, 405, 325, 365, 285, 337, 235);
             Bez(f, 315, 200, 320, 160, 350, 145);
         }, new Point(350, 145), true);
-        var path = Gfx.Stroke(c, body, Gfx.Solid("#2C2F3C"), 1.5);
-        path.Fill = Gfx.Linear(new Point(0, 0), new Point(0, 1), (0, "#1F212C"), (1, "#0C0D13"));
+        // Fill with no outline, so the lower point melts into the disk pill instead of showing a seam...
+        var fill = Gfx.Stroke(c, body, Gfx.Solid("#00000000"), 0);
+        fill.Fill = Gfx.Linear(new Point(0, 0), new Point(0, 1), (0, "#1F212C"), (0.75, "#161821"), (1, "#12141B"));
+        // ...and outline only the shoulders and top edge.
+        var edge = Shape(f =>
+        {
+            Bez(f, 315, 200, 320, 160, 350, 145);
+            Bez(f, 405, 130, 485, 130, 540, 145);
+            Bez(f, 570, 160, 575, 200, 553, 235);
+        }, new Point(337, 235), false);
+        Gfx.Stroke(c, edge, Gfx.Solid("#2C2F3C"), 1.5);
     }
 
     private static ArcMeter BuildDial(Canvas c, double cx, double goldR, double progressR, double thickness,
