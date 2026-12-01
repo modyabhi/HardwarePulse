@@ -226,9 +226,9 @@ public sealed partial class MainWindow : Window
             => f.Segments.Add(new BezierSegment { Point1 = new Point(x1, y1), Point2 = new Point(x2, y2), Point3 = new Point(x3, y3) });
 
         // Golden rim light along the top edge.
-        var top = Shape(f => Bez(f, 405, 130, 485, 130, 540, 145), new Point(350, 145), false);
-        Gfx.Stroke(c, top, Gfx.Solid("#30FFB347"), 18);
-        Gfx.Stroke(c, Shape(f => Bez(f, 405, 130, 485, 130, 540, 145), new Point(350, 145), false), Gfx.Solid("#90FFB347"), 5);
+        PathGeometry Rim() => Shape(f => Bez(f, 405, 130, 485, 130, 540, 145), new Point(350, 145), false);
+        Gfx.GlowStrokes(c, Rim, "#FFB347", 3);
+        Gfx.Stroke(c, Rim(), Gfx.Solid("#E0FFC247"), 3);
 
         var body = Shape(f =>
         {
@@ -248,10 +248,9 @@ public sealed partial class MainWindow : Window
         const double cy = DialY;
 
         // Thin gold outer ring with a soft glow.
-        var gold = Gfx.Linear(new Point(0, 0), new Point(0, 1), (0, "#FFD27A"), (1, "#B8651B"));
-        Gfx.Stroke(c, Gfx.Arc(cx, cy, goldR, 120, 300), Gfx.Solid("#30FFB347"), 8);
-        Gfx.Stroke(c, Gfx.Arc(cx, cy, goldR, 120, 300), Gfx.LinearAbs(new Point(cx, cy - goldR), new Point(cx, cy + goldR),
-            (0, "#FFD27A"), (1, "#B8651B")), 2.5);
+        Gfx.GlowStrokes(c, () => Gfx.Arc(cx, cy, goldR, 120, 300), "#FFB347", 2);
+        Gfx.Stroke(c, Gfx.Arc(cx, cy, goldR, 120, 300),
+            Gfx.Linear(new Point(0, 0), new Point(0, 1), (0, "#FFD27A"), (1, "#C77A22")), 2.5);
 
         // Dark face.
         Gfx.Circle(c, cx, cy, progressR - thickness / 2 - 2, Gfx.Solid("#0B0C12"), Gfx.Solid("#1B1E2A"), 1.5);
@@ -274,8 +273,8 @@ public sealed partial class MainWindow : Window
         var meter = new ArcMeter(c, cx, cy, progressR, 135, 270, thickness);
 
         // Glowing red ring on top.
-        Gfx.Circle(c, cx, cy, ringR, null, Gfx.Solid("#30FF3D12"), 9);
-        Gfx.Circle(c, cx, cy, ringR, null, Gfx.Solid("#D0FF4A1C"), 1.6);
+        Gfx.GlowCircle(c, cx, cy, ringR, "#FF3D12", 1.6);
+        Gfx.Circle(c, cx, cy, ringR, null, Gfx.Solid("#E0FF4A1C"), 1.6);
         return meter;
     }
 }

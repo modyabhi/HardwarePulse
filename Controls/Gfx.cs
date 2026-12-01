@@ -87,6 +87,35 @@ internal static class Gfx
         return p;
     }
 
+    // Soft glow = several wide, very faint strokes stacked under the crisp one (widest first).
+    private static readonly (double Extra, byte Alpha)[] GlowLayers = { (17, 0x0A), (11, 0x14), (6, 0x24), (2, 0x38) };
+
+    private static SolidColorBrush WithAlpha(string rgb, byte alpha)
+    {
+        var c = Hex(rgb);
+        return new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
+    }
+
+    public static ArcPath[] GlowStrokes(Canvas host, Func<Geometry?> geometry, string rgb, double thickness)
+    {
+        var layers = new ArcPath[GlowLayers.Length];
+        for (var i = 0; i < layers.Length; i++)
+            layers[i] = Stroke(host, geometry(), WithAlpha(rgb, GlowLayers[i].Alpha), thickness + GlowLayers[i].Extra);
+        return layers;
+    }
+
+    public static void GlowCircle(Canvas host, double cx, double cy, double r, string rgb, double thickness)
+    {
+        foreach (var (extra, alpha) in GlowLayers)
+            Circle(host, cx, cy, r, null, WithAlpha(rgb, alpha), thickness + extra);
+    }
+
+    public static Color Lerp(Color a, Color b, double t)
+        => Color.FromArgb(255,
+            (byte)(a.R + (b.R - a.R) * t),
+            (byte)(a.G + (b.G - a.G) * t),
+            (byte)(a.B + (b.B - a.B) * t));
+
     public static Ellipse Circle(Canvas host, double cx, double cy, double r, Brush? fill, Brush? stroke, double thickness = 0)
     {
         var e = new Ellipse { Width = r * 2, Height = r * 2, Fill = fill, Stroke = stroke, StrokeThickness = thickness };

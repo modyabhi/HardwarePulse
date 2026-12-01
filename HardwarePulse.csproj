@@ -23,5 +23,6 @@
     <!-- 0.9.4 used the WinRing0 driver, which Windows Defender now blocks, so CPU sensors came back empty. -->
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="System.Management" Version="10.0.2" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="9.0.0" />
   </ItemGroup>
 </Project>

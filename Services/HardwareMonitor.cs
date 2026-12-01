@@ -3,6 +3,7 @@ using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Microsoft.Win32;
 using HardwarePulse.Models;
 using LibreHardwareMonitor.Hardware;
 
@@ -53,7 +54,8 @@ internal sealed class HardwareMonitor : IDisposable
         try { _elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); }
         catch { _elevated = false; }
 
-        _computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = true };
+        _computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = true,
+            IsControllerEnabled = true }; // fan/AIO controllers (Corsair, NZXT, Aquacomputer...)
         try
         {
             _computer.Open();
@@ -79,6 +81,7 @@ internal sealed class HardwareMonitor : IDisposable
     {
         double? cpuTemp = null, cpuClock = null, cpuFan = null;
         double? gpuTemp = null, gpuLoad = null, gpuFan = null;
+        double? bestFanScore = null, pumpRpm = null;
         string? gpuName = null;
         var gpuRank = 0; // prefer a discrete GPU over an integrated one
 
@@ -109,11 +112,17 @@ internal sealed class HardwareMonitor : IDisposable
                     if (cores.Count > 0) cpuClock = cores.Average(s => s.Value!.Value);
                     else if (clocks.Count > 0) cpuClock = clocks.Max(s => s.Value!.Value);
                 }
-                else if (hw.HardwareType == HardwareType.Motherboard)
+                else if (hw.HardwareType is not (HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel))
                 {
-                    var fans = sensors.Where(s => s.SensorType == SensorType.Fan && s.Value.GetValueOrDefault() > 0).ToList();
-                    var chosen = fans.FirstOrDefault(s => Has(s.Name, "CPU")) ?? fans.OrderByDescending(s => s.Value).FirstOrDefault();
-                    if (chosen is not null && cpuFan is null) cpuFan = chosen.Value;
+                    // Motherboard SuperIO headers and AIO/fan controllers. Radiator fans are often not on the
+                    // "CPU" header, so take the fastest spinning fan that is not a pump.
+                    foreach (var fan in sensors.Where(s => s.SensorType == SensorType.Fan && s.Value.GetValueOrDefault() > 0))
+                    {
+                        var rpm = fan.Value!.Value;
+                        if (Has(fan.Name, "pump")) { pumpRpm = Math.Max(pumpRpm ?? 0, rpm); continue; }
+                        var score = Has(fan.Name, "CPU") ? rpm + 100000 : rpm; // an explicit CPU fan wins
+                        if (bestFanScore is null || score > bestFanScore) { bestFanScore = score; cpuFan = rpm; }
+                    }
                 }
                 else if (hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
                 {
@@ -137,14 +146,14 @@ internal sealed class HardwareMonitor : IDisposable
         }
         if (gpuName is not null) _gpuFallbackName = gpuName;
 
-        // Fallback: Windows' own ACPI thermal zone (coarse, but works when the sensor driver is blocked).
-        string? note = null;
-        if (cpuTemp is null)
-        {
-            cpuTemp = ReadThermalZone();
-            if (cpuTemp is not null) note = "CPU temperature from Windows thermal zone (approximate)";
-        }
-        if (cpuTemp is null) note = CpuTempHelp();
+        // Fallbacks that need no sensor driver: Windows thermal zone for temperature, and the same
+        // performance counters Task Manager uses for the clock speed.
+        // If the sensor library returned neither temperature nor clock, its driver is not working.
+        var driverProblem = cpuTemp is null && cpuClock is null;
+        cpuTemp ??= ReadThermalZone();
+        cpuClock ??= ReadCpuClockFallback();
+        if (cpuFan is null && pumpRpm is not null) cpuFan = pumpRpm; // only a pump reported: better than nothing
+        var note = driverProblem || cpuTemp is null ? CpuTempHelp() : null;
 
         var cpuUsage = ReadCpuUsage();
         var nv = _nvml.Read();
@@ -177,11 +186,41 @@ internal sealed class HardwareMonitor : IDisposable
 
     private string CpuTempHelp()
     {
+        const string approx = "Showing approximate Windows values until then.";
         if (!_computerOpen)
-            return $"Sensor driver failed to start ({_openError}). Run as Administrator and install PawnIO: winget install namazso.PawnIO";
-        return _elevated
-            ? "CPU temperature unavailable. Install the PawnIO driver (winget install namazso.PawnIO) and restart the app."
-            : "CPU temperature needs Administrator rights. Right-click the app and choose Run as administrator.";
+            return $"Sensor driver failed to start ({_openError}). Install PawnIO: winget install namazso.PawnIO. {approx}";
+        if (!_elevated)
+            return $"CPU sensors need Administrator rights: right-click the app and choose Run as administrator. {approx}";
+        return $"CPU sensor driver not responding. Install or repair PawnIO (winget install namazso.PawnIO), then restart the app. {approx}";
+    }
+
+    private PerformanceCounter? _perfCounter;
+    private double _baseMhz;
+    private bool _clockFallbackFailed;
+
+    /// <summary>Current CPU speed = base MHz x "% Processor Performance" (what Task Manager shows). No driver needed.</summary>
+    private double? ReadCpuClockFallback()
+    {
+        if (_clockFallbackFailed) return null;
+        try
+        {
+            if (_perfCounter is null)
+            {
+                _baseMhz = Convert.ToDouble(Registry.GetValue(
+                    @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 0) ?? 0);
+                _perfCounter = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total");
+                _perfCounter.NextValue(); // first sample is always 0
+                return null;
+            }
+            if (_baseMhz <= 0) { _clockFallbackFailed = true; return null; }
+            var performance = _perfCounter.NextValue();
+            return performance > 0 ? _baseMhz * performance / 100d : null;
+        }
+        catch
+        {
+            _clockFallbackFailed = true;
+            return null;
+        }
     }
 
     private double? ReadCpuUsage()
@@ -286,6 +325,7 @@ internal sealed class HardwareMonitor : IDisposable
     public void Dispose()
     {
         try { if (_computerOpen) _computer.Close(); } catch { }
+        try { _perfCounter?.Dispose(); } catch { }
         _nvml.Dispose();
     }
 }
